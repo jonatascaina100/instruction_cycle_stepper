@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ciclo de Instrução — Fetch · Decode · Execute · Write Back</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --surface2: #1a1e29;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.14);
+
+    --green: #00e87a;
+    --green-dim: #00e87a22;
+    --red: #ff4466;
+    --red-dim: #ff446622;
+    --amber: #ffaa00;
+    --amber-dim: #ffaa0022;
+    --blue: #4d9fff;
+    --blue-dim: #4d9fff22;
+    --blue-mid: #4d9fff55;
+
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: 2rem;
+    background-image:
+      radial-gradient(ellipse 60% 40% at 15% 0%, #4d9fff0a 0%, transparent 60%),
+      radial-gradient(ellipse 50% 40% at 85% 90%, #00e87a08 0%, transparent 60%);
+  }
+
+  .wrap { max-width: 820px; margin: 0 auto; }
+
+  h1 {
+    font-size: 13px;
+    font-family: var(--mono);
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  h1::before {
+    content: '';
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 8px var(--blue);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .4 } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    margin-bottom: 16px;
+  }
+
+  .card-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+
+  /* Programa / pills */
+  .prog-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .instr-pill {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border2);
+    background: var(--surface2);
+    color: var(--muted);
+    transition: all .3s;
+  }
+  .instr-pill.active {
+    background: var(--blue-dim);
+    border-color: var(--blue);
+    color: var(--blue);
+    font-weight: 600;
+    box-shadow: 0 0 14px var(--blue-dim);
+  }
+  .instr-pill.done {
+    background: var(--green-dim);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  /* Stage grid */
+  .stage-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  .stage-card {
+    border-radius: 12px;
+    padding: 16px 12px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    text-align: center;
+    transition: all .3s;
+    position: relative;
+  }
+  .stage-card.active {
+    border-color: var(--blue);
+    background: var(--blue-dim);
+    box-shadow: 0 0 20px var(--blue-dim);
+    transform: translateY(-2px);
+  }
+  .stage-card.done-stage {
+    border-color: var(--green);
+    background: var(--green-dim);
+  }
+  .stage-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .stage-card.active .stage-num { color: var(--blue); }
+  .stage-card.done-stage .stage-num { color: var(--green); }
+  .stage-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .stage-card.active .stage-name { color: var(--blue); }
+  .stage-card.done-stage .stage-name { color: var(--green); }
+  .stage-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  /* Detail box */
+  .detail-box {
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    padding: 18px 22px;
+    min-height: 110px;
+    transition: all .3s;
+  }
+  .detail-box.active-detail {
+    border-color: var(--blue);
+    box-shadow: 0 0 24px var(--blue-dim);
+  }
+  .detail-title {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--blue);
+    letter-spacing: 0.02em;
+    margin-bottom: 10px;
+  }
+  .detail-box:not(.active-detail) .detail-title { color: var(--text); }
+  .detail-body {
+    font-size: 13.5px;
+    color: var(--muted);
+    line-height: 1.75;
+  }
+
+  /* Registers */
+  .regs-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .reg-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-width: 110px;
+    flex: 1;
+    transition: all .3s;
+  }
+  .reg-name {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 4px;
+    text-transform: uppercase;
+  }
+  .reg-val {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    transition: color .3s, text-shadow .3s;
+  }
+  .reg-val.changed {
+    color: var(--blue);
+    text-shadow: 0 0 10px var(--blue-mid);
+  }
+
+  /* Buttons */
+  .btn-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border2);
+    background: var(--surface2);
+    color: var(--text);
+    cursor: pointer;
+    letter-spacing: 0.04em;
+    transition: all .15s;
+  }
+  button:hover:not(:disabled) { background: #222738; border-color: rgba(255,255,255,0.25); transform: translateY(-1px); }
+  button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+  button:disabled { opacity: 0.4; cursor: default; }
+
+  .step-btn {
+    background: var(--blue-dim);
+    border-color: var(--blue);
+    color: var(--blue);
+  }
+  .step-btn:hover:not(:disabled) {
+    background: #4d9fff33;
+    box-shadow: 0 0 16px var(--blue-dim);
+  }
+
+  .cycle-counter {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 6px 14px;
+  }
+  .cycle-counter span { color: var(--green); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Ciclo de Instrução — Fetch · Decode · Execute · Write Back</h1>
+
+  <div class="card">
+    <div class="card-label">Programa em execução</div>
+    <div class="prog-row">
+      <span class="instr-pill" id="pill-0">MOV R1, 5</span>
+      <span class="instr-pill" id="pill-1">MOV R2, 3</span>
+      <span class="instr-pill" id="pill-2">ADD R3, R1, R2</span>
+      <span class="instr-pill" id="pill-3">STR R3, [MEM]</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Estágios do ciclo</div>
+    <div class="stage-grid">
+      <div class="stage-card" id="sc-0">
+        <div class="stage-num">01</div>
+        <div class="stage-name">Fetch</div>
+        <div class="stage-sub">busca na memória</div>
+      </div>
+      <div class="stage-card" id="sc-1">
+        <div class="stage-num">02</div>
+        <div class="stage-name">Decode</div>
+        <div class="stage-sub">decodifica opcode</div>
+      </div>
+      <div class="stage-card" id="sc-2">
+        <div class="stage-num">03</div>
+        <div class="stage-name">Execute</div>
+        <div class="stage-sub">executa na ULA</div>
+      </div>
+      <div class="stage-card" id="sc-3">
+        <div class="stage-num">04</div>
+        <div class="stage-name">Write Back</div>
+        <div class="stage-sub">salva resultado</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Detalhe do estágio atual</div>
+    <div class="detail-box" id="detail-box">
+      <div class="detail-title" id="detail-title">Pronto para começar</div>
+      <div class="detail-body" id="detail-body">Clique em "Próximo passo" para iniciar o ciclo de instrução. O processador vai buscar a primeira instrução da memória.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-label">Registradores e memória</div>
+    <div class="regs-row">
+      <div class="reg-card"><div class="reg-name">PC</div><div class="reg-val" id="r-pc">0x0000</div></div>
+      <div class="reg-card"><div class="reg-name">IR</div><div class="reg-val" id="r-ir">—</div></div>
+      <div class="reg-card"><div class="reg-name">R1</div><div class="reg-val" id="r-r1">—</div></div>
+      <div class="reg-card"><div class="reg-name">R2</div><div class="reg-val" id="r-r2">—</div></div>
+      <div class="reg-card"><div class="reg-name">R3</div><div class="reg-val" id="r-r3">—</div></div>
+      <div class="reg-card"><div class="reg-name">MEM[0x0010]</div><div class="reg-val" id="r-mem">—</div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:0">
+    <div class="btn-row">
+      <button class="step-btn" id="step-btn" onclick="step()">Próximo passo ›</button>
+      <button onclick="reset()">Reiniciar</button>
+      <span class="cycle-counter" id="cycle-counter">Passo <span>0</span> de 16</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const instrs = [
+  { asm: 'MOV R1, 5',       addr: '0x0000' },
+  { asm: 'MOV R2, 3',       addr: '0x0004' },
+  { asm: 'ADD R3, R1, R2',  addr: '0x0008' },
+  { asm: 'STR R3, [MEM]',   addr: '0x000C' },
+];
+
+const stages = [
+  {
+    name: 'Fetch',
+    details: [
+      { t: 'Fetch — buscando instrução na memória', b: 'O PC (Program Counter) aponta para 0x{addr}. O processador coloca esse endereço no barramento de endereços, a memória RAM responde com os bytes da instrução, e o IR (Instruction Register) recebe o conteúdo bruto: "{asm}". O PC é incrementado automaticamente para apontar para a próxima instrução.' },
+      { t: 'Fetch — buscando instrução na memória', b: 'PC aponta agora para 0x{addr}. Mesmo processo: endereço no barramento, RAM responde, IR carrega "{asm}". A cada fetch, PC já avança — ele nunca espera o fim do ciclo.' },
+      { t: 'Fetch — buscando instrução na memória', b: 'PC = 0x{addr}. O IR recebe "{asm}". Essa instrução tem três operandos — o fetch traz tudo de uma vez como uma sequência de bytes binários.' },
+      { t: 'Fetch — buscando instrução na memória', b: 'PC = 0x{addr}. IR recebe "{asm}". Essa instrução vai escrever na memória — ainda não sabemos disso, só temos os bytes brutos no IR.' },
+    ]
+  },
+  {
+    name: 'Decode',
+    details: [
+      { t: 'Decode — decodificando a instrução', b: 'A unidade de controle lê o opcode de "{asm}". Identifica: operação = MOV (mover valor imediato), destino = registrador R1, fonte = constante 5. Sinais de controle são gerados para a ULA e para o banco de registradores.' },
+      { t: 'Decode — decodificando a instrução', b: 'Opcode de "{asm}" decodificado: MOV, destino R2, fonte = constante 3. A unidade de controle prepara os sinais para escrever 3 em R2 no write back.' },
+      { t: 'Decode — decodificando a instrução', b: '"{asm}" decodificado: operação = ADD, destino = R3, fonte1 = R1, fonte2 = R2. A unidade de controle vai ler R1 e R2 do banco de registradores e enviar para a ULA.' },
+      { t: 'Decode — decodificando a instrução', b: '"{asm}" decodificado: STR = store register. Fonte = R3, destino = endereço de memória 0x0010. A unidade de controle precisa acionar o barramento de dados para escrita.' },
+    ]
+  },
+  {
+    name: 'Execute',
+    details: [
+      { t: 'Execute — executando na ULA', b: 'MOV não passa pela ULA de verdade — é um bypass direto. O valor 5 é roteado para o estágio de write back. Em alguns designs, a ULA faz uma operação nula (passa o valor sem alteração). Resultado: 5.' },
+      { t: 'Execute — executando na ULA', b: 'Mesmo caso: MOV com valor imediato 3. ULA faz passagem direta. Resultado: 3, pronto para write back em R2.' },
+      { t: 'Execute — executando na ULA', b: 'A ULA recebe R1=5 e R2=3. Executa a soma: 5 + 3 = 8. Os flags de status são atualizados (zero flag = 0, carry flag = 0, overflow flag = 0). Resultado: 8.' },
+      { t: 'Execute — calculando endereço de memória', b: 'Para STR, a ULA calcula o endereço efetivo de memória (aqui fixo: 0x0010). O valor de R3 (8) é preparado para ser enviado pelo barramento de dados. Nenhuma operação aritmética sobre o dado em si.' },
+    ]
+  },
+  {
+    name: 'Write Back',
+    details: [
+      { t: 'Write Back — escrevendo resultado', b: 'O valor 5 é escrito no registrador R1 do banco de registradores. A partir deste ciclo, qualquer instrução que ler R1 vai receber 5. O ciclo desta instrução está completo.' },
+      { t: 'Write Back — escrevendo resultado', b: 'O valor 3 é escrito em R2. Banco de registradores atualizado. Próxima instrução poderá usar R2 com valor 3.' },
+      { t: 'Write Back — escrevendo resultado', b: 'O resultado 8 é escrito em R3. R1 e R2 permanecem intactos (5 e 3). O banco de registradores agora tem R1=5, R2=3, R3=8.' },
+      { t: 'Write Back — escrevendo na memória', b: 'STR não escreve em registrador — escreve direto na RAM. O valor 8 (de R3) é colocado no barramento de dados, o endereço 0x0010 no barramento de endereços, e o sinal de escrita é ativado. MEM[0x0010] = 8. Programa concluído.' },
+    ]
+  }
+];
+
+let instrIdx = 0, stageIdx = -1, totalSteps = 0;
+const regs = { pc: 0, ir: '—', r1: '—', r2: '—', r3: '—', mem: '—' };
+
+function fmtPC(i) { return '0x' + (i*4).toString(16).toUpperCase().padStart(4,'0'); }
+
+function renderRegs(changed) {
+  const ids = { pc:'r-pc', ir:'r-ir', r1:'r-r1', r2:'r-r2', r3:'r-r3', mem:'r-mem' };
+  for (const k in ids) {
+    const el = document.getElementById(ids[k]);
+    el.textContent = k === 'pc' ? fmtPC(regs.pc) : (regs[k] === '—' ? '—' : regs[k]);
+    el.className = 'reg-val' + (changed.includes(k) ? ' changed' : '');
+  }
+}
+
+function step() {
+  stageIdx++;
+  if (stageIdx === 4) { stageIdx = 0; instrIdx++; }
+  if (instrIdx >= instrs.length) { done(); return; }
+
+  totalSteps++;
+  const instr = instrs[instrIdx];
+  const stage = stages[stageIdx];
+  const detail = stage.details[instrIdx];
+
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('sc-'+i).className = 'stage-card' + (i === stageIdx ? ' active' : i < stageIdx ? ' done-stage' : '');
+  }
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('pill-'+i).className = 'instr-pill' + (i === instrIdx ? ' active' : i < instrIdx ? ' done' : '');
+  }
+
+  const db = document.getElementById('detail-box');
+  db.className = 'detail-box active-detail';
+  document.getElementById('detail-title').textContent = detail.t;
+  document.getElementById('detail-body').textContent = detail.b.replace(/{asm}/g, instr.asm).replace(/{addr}/g, instr.addr);
+
+  const changed = [];
+  const prevSnap = { ...regs };
+
+  if (stageIdx === 0) {
+    regs.ir = instr.asm;
+    regs.pc = instrIdx + 1;
+    if (regs.ir !== prevSnap.ir) changed.push('ir');
+    if (regs.pc !== prevSnap.pc) changed.push('pc');
+  }
+  if (stageIdx === 3) {
+    if (instrIdx === 0) { regs.r1 = 5; changed.push('r1'); }
+    if (instrIdx === 1) { regs.r2 = 3; changed.push('r2'); }
+    if (instrIdx === 2) { regs.r3 = 8; changed.push('r3'); }
+    if (instrIdx === 3) { regs.mem = 8; changed.push('mem'); }
+  }
+
+  renderRegs(changed);
+  document.getElementById('cycle-counter').innerHTML = 'Passo <span>' + totalSteps + '</span> de 16';
+
+  if (instrIdx === instrs.length - 1 && stageIdx === 3) {
+    document.getElementById('step-btn').textContent = 'Concluído';
+    document.getElementById('step-btn').disabled = true;
+    for (let i = 0; i < 4; i++) document.getElementById('sc-'+i).className = 'stage-card done-stage';
+    for (let i = 0; i < 4; i++) document.getElementById('pill-'+i).className = 'instr-pill done';
+  }
+}
+
+function done() {
+  document.getElementById('step-btn').disabled = true;
+}
+
+function reset() {
+  instrIdx = 0; stageIdx = -1; totalSteps = 0;
+  regs.pc = 0; regs.ir = '—'; regs.r1 = '—'; regs.r2 = '—'; regs.r3 = '—'; regs.mem = '—';
+  for (let i = 0; i < 4; i++) {
+    document.getElementById('sc-'+i).className = 'stage-card';
+    document.getElementById('pill-'+i).className = 'instr-pill';
+  }
+  document.getElementById('detail-box').className = 'detail-box';
+  document.getElementById('detail-title').textContent = 'Pronto para começar';
+  document.getElementById('detail-body').textContent = 'Clique em "Próximo passo" para iniciar o ciclo de instrução. O processador vai buscar a primeira instrução da memória.';
+  document.getElementById('cycle-counter').innerHTML = 'Passo <span>0</span> de 16';
+  document.getElementById('step-btn').textContent = 'Próximo passo ›';
+  document.getElementById('step-btn').disabled = false;
+  renderRegs([]);
+}
+</script>
+</body>
+</html>
